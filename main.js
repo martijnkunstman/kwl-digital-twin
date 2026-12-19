@@ -1,10 +1,12 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {rooms as bays,doors as entries} from './plan.js'
-import {spiral} from './spiral.js'
+import {floorPlan,FLOOR_HEIGHT as rise} from './plan.js'
+import {MaterialLibrary} from './core/MaterialLibrary.js'
+import {SectionBuilder} from './core/SectionBuilder.js'
+import {CollisionWorld} from './building/CollisionWorld.js'
+import {mainStaircase,spiralStaircase} from './building/Staircase.js'
 import {liveMap} from './map.js'
 import {wing} from './wing.js'
-import {stairs,elevation,rise} from './stairs.js'
 import {lettering} from './plaques.js'
 import {partition} from './doors.js'
 import {secondFloor} from './second.js'
@@ -15,38 +17,15 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(68,1,.045,100)
 const renderer=new T.WebGLRenderer({powerPreference:'high-performance'})
 document.body.append(renderer.domElement)
 scene.background=new T.Color(3.2,4.6,6)
-const obstacles=[],cube=new T.BoxGeometry(),cache=new Map()
-function mat(color,roughness=.65){return new T.MeshStandardMaterial({color,roughness})}
-function section(X,Z,a=0,level=0){
- const group=new T.Group();group.userData.level=level;scene.add(group);group.position.set(X,0,Z);group.rotation.y=a
- function box(x,y,z,w,h,d,m){
- if(!m?.isMaterial){if(!cache.has(m))cache.set(m,mat(m));m=cache.get(m)}
- const mesh=new T.Mesh(cube,m);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);group.add(mesh);return mesh}
- function block(x,z,w,d){
- let c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),u=X+x*c+z*s,v=Z+z*c-x*s
- if(s)[w,d]=[d,w]
- obstacles.push([u-w/2,u+w/2,v-d/2,v+d/2,level])}
- return {T,box,mat,group,block}
+const materials=new MaterialLibrary()
+const collisions=new CollisionWorld([spiralStaircase,mainStaircase])
+const mat=(color,roughness=.65)=>materials.standard(color,roughness)
+function section(X=0,Z=0,a=0,level=0){
+ return new SectionBuilder(scene,materials,collisions,{x:X,z:Z,yaw:a,level})
 }
-function surface(color,size,grain,rough,tiles=false){
- const el=document.createElement('canvas');el.width=el.height=1024
- const c=el.getContext('2d');c.fillStyle=color;c.fillRect(0,0,1024,1024)
- for(let s of [64,16,4,1])for(let i=0;i<1024;i+=s)for(let j=0;j<1024;j+=s){
- c.fillStyle='rgba('+(Math.random()<.5?'0,0,0,':'255,255,255,')+Math.random()*grain/Math.sqrt(s)+')';c.fillRect(i,j,s,s)}
- if(color==='#656364'){
- // Faint cleaning arcs, rubber transfers and fine cuts in the lino.
- for(let i=0;i<180;i++){
- c.strokeStyle=i%3?'rgba(26,23,19,.17)':'rgba(242,232,218,.18)'
- c.lineWidth=.25+Math.random()*1.7
- const x=1024*Math.random(),z=1024*Math.random(),a=Math.random()*6.28
- c.beginPath();c.arc(x,z,20+Math.random()*210,a,a+.03+Math.random()*.24);c.stroke()
- }}
- if(tiles)for(let i=0;i<1024;i+=256){c.fillStyle='#777572';c.fillRect(i,0,2,1024);c.fillRect(0,i,1024,2);c.fillStyle='#fff';c.fillRect(i+2,0,4,1024);c.fillRect(0,i+2,1024,4)}
- const map=new T.CanvasTexture(el);map.wrapS=map.wrapT=T.RepeatWrapping;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
- const m=mat(0xffffff,rough);m.map=m.bumpMap=map;m.bumpScale=.0008
- return (api,x,y,z,w,d)=>{if(!tiles)m.name="floor";let mesh=api.box(x,y,z,w,.1,d,m),g=mesh.geometry=cube.clone(),uv=g.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*w/size,uv.getY(i)*d/size)}
-}
-const tile=surface('#e0ded7',2.4,.064,.82,true),vinyl=surface('#656364',2,.23,.38),carpet=surface('#a49f97',2,.235,.39)
+const tile=materials.createSurfacePlacer('#e0ded7',2.4,.064,.82,true)
+const vinyl=materials.createSurfacePlacer('#656364',2,.23,.38)
+const carpet=materials.createSurfacePlacer('#a49f97',2,.235,.39)
 const lit=new T.MeshBasicMaterial({color:new T.Color(1.67,1.73,1.85)}),white=0xe7e5df,frame=0x57232a
 function windows(api,w,z){
  const {box,block}=api
@@ -88,9 +67,9 @@ for(const x of [-7,16]){
  for(const s of [-1,1])hall.box(x+s*.034,2.59,0,.56,.22,.005,new T.MeshBasicMaterial({map,color:new T.Color(3,3,3)})).rotation.y=s*Math.PI/2
 }
 const shaft=section(50.8,3.6,Math.PI)
-stairs(shaft)
+mainStaircase.build(shaft)
 const escapeStair=section(0,0)
-spiral(escapeStair)
+spiralStaircase.build(escapeStair)
 const sun=new T.DirectionalLight(0xffebce,11)
 sun.target.position.set(8,2,3);sun.position.set(-18,16,-3.5);scene.add(sun,sun.target)
 sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-24,right:24,top:23,bottom:-23,near:.1,far:65})
@@ -103,11 +82,8 @@ const rooms=[]
 function batch(g){
  const parts=[g]
  if(g.userData.room!==undefined){
- const i=g.userData.room,[l,t,r,b]=bays[i]
- const [x,z]=entries[i]
- const front=new T.Vector3((l+r)/2,1.4,z)
- if(i===3)front.set(x,1.4,z)
- rooms.push({parts,bounds:[l,t,r,b],front,size:new T.Vector3(i===3?.3:r-l,3,i===3?1.6:.3)})}
+ const spec=floorPlan.room(g.userData.room)
+ rooms.push({parts,spec,bounds:spec.bounds,front:spec.portalFront(),size:spec.portalSize()})}
  const batches=new Map()
  g.traverse(o=>{
  if(!o.isMesh)return
@@ -149,10 +125,11 @@ export const fittings=hardware(lower,upper,color=>{
  m.onBeforeCompile=finishDoor
  return m
 })
+collisions.setFittings(fittings)
 const updateControls=controls(fittings,renderer.domElement)
 batch(shaft.group)
 batch(escapeStair.group)
-cache.clear()
+materials.clearCache()
 const outside=section(0,0)
 for(let side of [-1,1]){
  let z=side*26
@@ -179,8 +156,8 @@ const move=mount(camera)
 const draw=display(renderer,scene,camera)
 const params=new URLSearchParams(location.search)
 let x=+(params.get('x')??7.12),z=+(params.get('z')??-.28)
-let base=params.get('floor')==='1'?0:rise
-base=elevation(x,z,base)
+let base=collisions.floorBaseY(params.get('floor')==='1'?1:2)
+base=collisions.getElevation(x,z,base)
 let yaw=+(new URLSearchParams(location.search).get('a')??1.607),pitch=+(params.get('p')??-.085),vx=0,vz=0,last=0,keys={},drag=false
 const el=renderer.domElement,hint=document.querySelector('#hint')
 import {touchInput} from './touch.js'
@@ -196,17 +173,13 @@ el.onpointerdown=e=>{if(e.pointerType==='mouse'){drag=true;hint.style.opacity=0;
 onpointerup=e=>{if(e.pointerType==='mouse')drag=false}
 onpointermove=e=>{if(e.pointerType==='mouse'&&(document.pointerLockElement||drag))turn(e.movementX*.00235,e.movementY*.00235)}
 export function clear(x,z,y=0,r=.21,planning=false){
- if(fittings.blocked(x,z,y,r,planning))return false
- if(x>23.58&&x<27.22&&Math.abs(z-.39)<.27&&(y>1.6?x>25.21:x<25.59))return false
- const next=elevation(x,z,y)
- if(!Number.isFinite(next)||Math.abs(next-y)>.29)return false
- return !obstacles.some(([a,b,c,d,level])=>(!level||level===(y>1.6?2:1))&&x>a-r&&x<b+r&&z>c-r&&z<d+r)
+ return collisions.isClear(x,z,y,r,planning)
 }
 export function position(){return {x,z,base}}
 export function advance(dx,dz){
  if(clear(x+dx,z,base))x+=dx
  if(clear(x,z+dz,base))z+=dz
- base=elevation(x,z,base)
+ base=collisions.getElevation(x,z,base)
 }
 const volume=new T.Box3(),portal=new T.Vector3()
 
@@ -234,12 +207,11 @@ function frameLoop(ms){
  if(!renderer.shadowMap.needsUpdate){
  camera.updateMatrixWorld()
  frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
- const inShaft=z< -7.94||x>23.75&&x<27.05&&z<5.12&&z> -1.42
+ const inShaft=floorPlan.isInStairShaft(x,z)
  lower.visible=inShaft||base<1.6
  upper.visible=inShaft||base>=1.6
- for(const {parts,upper:above,bounds,front,size} of rooms){
- const [l,t,r,b]=bounds
- const here=x>l-.1&&x<r+.1&&z>t-.1&&z<b+.1 || z>7&&t===7.1
+ for(const {parts,upper:above,spec,front,size} of rooms){
+ const here=spec.contains(x,z,.1) || (z>7&&spec.top===7.1)
  for(const [list,offset] of [[parts,0],[above,rise]]){
  portal.copy(front);portal.y+=offset
  const show=here||frustum.intersectsBox(volume.setFromCenterAndSize(portal,size))
@@ -254,5 +226,5 @@ function frameLoop(ms){
 requestAnimationFrame(frameLoop)
 // Named photo-study positions can be visited without rebuilding the light volume.
 export function viewpoint(X,Z,A,P=-.085,F=2){
- x=X;z=Z;yaw=A;pitch=P;base=elevation(x,z,F===1?0:rise);vx=vz=0
+ x=X;z=Z;yaw=A;pitch=P;base=collisions.getElevation(x,z,collisions.floorBaseY(F));vx=vz=0
 }

@@ -10,9 +10,9 @@ scratch=$(mktemp -d)
 export GIT_INDEX_FILE="$scratch/index"
 trap 'rm -f "$scratch/index"; rmdir "$scratch"' EXIT
 git read-tree --empty
-git ls-tree --name-only HEAD | grep -E '\.js$' | git update-index --add --stdin
+git ls-tree -r --name-only HEAD | grep -E '\.js$' | git update-index --add --stdin
 git add -f index.html controls.css artwork.jpg festival.jpg foliage.jpg visualisatie.jpg 'Plattegrond VDL KWL3.jpg' \
-  people/{index.js,navigation.js,walker.glb,README.md}
+  people/{walker.glb,README.md}
 (
  cd node_modules/three
  git add -f LICENSE build/three.{core,module}.js \
