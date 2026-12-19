@@ -1,9 +1,13 @@
 import * as T from 'three'
+import { SeededRandom } from './core/SeededRandom.js'
 // World-scale finishes stay aligned across separately batched wall panels.
-const data=new Uint8Array(512*512)
-let seed=712
-for(let i=0;i<data.length;i++){seed=seed*16807%2147483647;data[i]=seed%256}
-const grain=new T.DataTexture(data,512,512,T.RedFormat)
+const data = new Uint8Array(512 * 512)
+const rng = new SeededRandom(712)
+for (let i = 0; i < data.length; i++) {
+ rng.next()
+ data[i] = rng.seed % 256
+}
+const grain = new T.DataTexture(data, 512, 512, T.RedFormat)
 grain.generateMipmaps=true
 grain.minFilter=T.LinearMipmapLinearFilter;grain.magFilter=T.LinearFilter
 grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.needsUpdate=true
