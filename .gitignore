@@ -5,11 +5,5 @@ node_modules/
 /signal-*.jpg
 /bordjes.jpg
 /pinboard.jpg
-/review/*
-!/review/motion.mjs
-!/review/people.mjs
-!/review/shots.mjs
 .env
 .env.*
-
-!/review/touch.mjs
