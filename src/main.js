@@ -1,3 +1,4 @@
+import './styles/controls.css'
 import { WalkthroughApp } from './app/WalkthroughApp.js'
 
 export { WalkthroughApp }

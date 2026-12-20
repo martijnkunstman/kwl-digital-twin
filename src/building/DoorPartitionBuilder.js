@@ -19,7 +19,7 @@ export class DoorPartitionBuilder extends RoomBuilder {
  }
 
  _print(name) {
-  return this.materials.photo(new URL('../../assets/images/' + name, import.meta.url).href)
+  return this.materials.photo('./assets/images/' + name)
  }
 
  _segment(a, b, h = 2.85, base = 0, wall) {
