@@ -15,6 +15,7 @@ import { RadianceBaker } from './RadianceBaker.js'
 import { PostProcessDisplay } from './PostProcessDisplay.js'
 import { wing } from '../building/WingBuilder.js'
 import { lettering } from '../props/plaques.js'
+import { ClockManager } from '../props/WallClock.js'
 import { partition } from '../building/DoorPartitionBuilder.js'
 import { secondFloor } from '../building/SecondFloorBuilder.js'
 import { furnish } from '../rooms/RoomFurnisher.js'
@@ -206,6 +207,8 @@ export class WalkthroughApp {
    }
   }
   this.scene.add(this.lower, this.upper)
+  this.clocks = new ClockManager()
+  this.clocks.bind([this.lower, this.upper])
 
   this.fittings = new BuildingFittings(this.lower, this.upper, color => {
    const m = this.materials.standard(color)
@@ -298,6 +301,7 @@ export class WalkthroughApp {
   }
 
   const state = p.position()
+  this.clocks.update()
   this.fittings.update(dt, state, this.crowd?.people ?? [])
   this.crowd?.update(dt, state)
   this.hud.update(state, p.yaw)

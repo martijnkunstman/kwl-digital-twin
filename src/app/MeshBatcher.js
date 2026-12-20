@@ -27,7 +27,7 @@ export class MeshBatcher {
    if (!o.isMesh) return
    o.receiveShadow = true
    o.castShadow = !o.material.transparent
-   if (o.material.transparent || o.isInstancedMesh) return
+   if (o.material.transparent || o.isInstancedMesh || o.userData.dynamic) return
    const m = o.material
    const key = m.map || m.emissive?.getHex() || !m.isMeshStandardMaterial
     ? m

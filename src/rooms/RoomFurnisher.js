@@ -1,4 +1,5 @@
 import { planter } from '../props/DracaenaPlanter.js'
+import { WallClock } from '../props/WallClock.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomBuilder } from '../core/RoomBuilder.js'
 import { SeededRandom } from '../core/SeededRandom.js'
@@ -130,17 +131,17 @@ export class RoomFurnisher extends RoomBuilder {
    this.box(-4.265, .926, .25 * i, .026, .026, .14, white)
    this.box(-4.265, .926, .25 * i + .07, .027, .027, .035, [0xd53031, blue, charcoal][i])
   }
-  const clock = this.materials.canvasTexture(256, 256, c => {
-   c.fillStyle = '#232424'; c.fillRect(0, 0, 256, 256); c.translate(128, 128)
-   c.fillStyle = 'white'
-   for (let i = 0; i < 60; i++) { c.fillRect(-2, 99, 4, i % 5 ? 7 : 19); c.rotate(Math.PI / 30) }
-   c.rotate(.93); c.fillRect(-3, -102, 6, 112); c.rotate(-1.9); c.fillRect(-5, -70, 10, 81)
-   c.rotate(3.47); c.fillStyle = '#eb5545'; c.fillRect(-1, -114, 2, 130)
-  }, { anisotropy: 4 })
-  this.cylinder(-4.33, 2.25, 1.86, .168, .06, charcoal, .168, 40).rotation.z = Math.PI / 2
-  const dial = this.mat(0xffffff).clone()
-  dial.map = clock
-  this.mesh(new this.T.CircleGeometry(.159, 40), dial, -4.298, 2.25, 1.86).rotation.y = Math.PI / 2
+  WallClock.mount(this.section, {
+   x: -4.33,
+   y: 2.25,
+   z: 1.86,
+   yaw: Math.PI / 2,
+   radius: .168,
+   depth: .06,
+   faceRadius: .159,
+   style: 'minimal',
+   rimColor: 0x242529
+  })
   for (const item of this.group.children.slice(boardStart)) item.position.x += this.group.userData.boardOffset ?? 0
 
   const drape = (x, z, a) => {

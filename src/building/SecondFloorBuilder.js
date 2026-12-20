@@ -3,6 +3,7 @@ import { smallOffice } from '../rooms/SmallOfficeBuilder.js'
 import { lounge } from '../rooms/LoungeBuilder.js'
 import { classrooms } from '../rooms/ClassroomBuilder.js'
 import { staffRoom } from '../rooms/StaffRoomBuilder.js'
+import { WallClock } from '../props/WallClock.js'
 
 export class SecondFloorBuilder {
  constructor(sectionFactory) {
@@ -19,25 +20,6 @@ export class SecondFloorBuilder {
  // Window piers interrupt the burgundy mullions. A classroom clock is mounted
  // high on the aisle side, as in the staff office and teaching rooms.
  _buildPiers() {
-  const base = this._upper()
-  const { T, mat, materials } = base
-  const clock = mat(0xffffff)
-  clock.map = materials.canvasTexture(256, 256, g => {
-   g.translate(128, 128)
-   g.fillStyle = '#141417'
-   g.fillRect(-128, -128, 256, 256)
-   g.fillStyle = '#ffffff'
-   for (let i = 0; i < 60; i++) {
-    g.fillRect(-1, 103, 2, i % 5 ? 7 : 16)
-    g.rotate(Math.PI / 30)
-   }
-   g.font = 'bold 21px Arial'
-   g.textAlign = 'center'
-   for (let i = 1; i <= 12; i++) g.fillText(i, 87 * Math.sin(i * Math.PI / 6), 7 - 87 * Math.cos(i * Math.PI / 6))
-   g.rotate(1.13); g.fillRect(-3, -74, 6, 79)
-   g.rotate(-2.01); g.fillRect(-4, -56, 8, 63)
-  }, { anisotropy: 0 })
-
   const pierPositions = [
    [-.65, -7.55, 0],
    [18.47, -7.55, 0],
@@ -50,9 +32,17 @@ export class SecondFloorBuilder {
    pier.box(0, 1.425, -.15, .42, 2.85, .56, 0xf0eee7)
    pier.block(0, -.15, .42, .56)
    pier.box(0, .05, .135, .43, .1, .015, 0x93928f)
-   const rim = pier.cylinder(0, 2.17, .155, .151, .049, pier.mat(0x171719), .151, 36)
-   rim.rotation.x = Math.PI / 2
-   pier.mesh(new T.CircleGeometry(.144, 36), clock, 0, 2.17, .181)
+   WallClock.mount(pier, {
+    x: 0,
+    y: 2.17,
+    z: .155,
+    yaw: 0,
+    radius: .151,
+    depth: .049,
+    faceRadius: .144,
+    style: 'numbered',
+    rimColor: 0x171719
+   })
   }
  }
 
