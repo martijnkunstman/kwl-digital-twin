@@ -165,8 +165,15 @@ export class WalkthroughApp {
   this.renderer.shadowMap.needsUpdate = true
 
   this.scene.updateMatrixWorld(true)
-  const { onBeforeCompile: applyBakedLighting, ready: giReady } = this.baker.bake(this.scene, sun)
+  const giMode = new URLSearchParams(location.search).get('gi') || 'auto'
+  const { onBeforeCompile: applyBakedLighting, ready: giReady, backend: giBackend } = this.baker.bake(
+   this.scene,
+   sun,
+   this.renderer,
+   { mode: giMode }
+  )
   this.giReady = giReady
+  this.giBackend = giBackend
 
   for (const g of [...this.scene.children]) {
    if (g.isGroup && g !== shaft.group && g !== escapeStair.group) this.batcher.batchGroup(g)
