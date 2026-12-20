@@ -1,4 +1,10 @@
 import * as T from 'three'
+import { SeededRandom } from './SeededRandom.js'
+
+function parseHexColor(hex) {
+ const n = parseInt(hex.slice(1), 16)
+ return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
 
 export class MaterialLibrary {
  constructor() {
@@ -65,36 +71,73 @@ export class MaterialLibrary {
  }
 
  createSurfacePlacer(color, size, grain, rough, tiles = false) {
-  const map = this.canvasTexture(1024, 1024, ctx => {
-   ctx.fillStyle = color
-   ctx.fillRect(0, 0, 1024, 1024)
+  const dim = 1024
+  const [baseR, baseG, baseB] = parseHexColor(color)
+  const seed = (baseR << 16) ^ (baseG << 8) ^ baseB ^ (tiles ? 1337 : 7919)
+  const rng = new SeededRandom(seed || 1)
+
+  const map = this.canvasTexture(dim, dim, ctx => {
+   const image = ctx.createImageData(dim, dim)
+   const data = image.data
+   for (let p = 0; p < data.length; p += 4) {
+    data[p] = baseR
+    data[p + 1] = baseG
+    data[p + 2] = baseB
+    data[p + 3] = 255
+   }
+
+   // Direct ImageData blending avoids >1M canvas fillRect calls per surface.
    for (const s of [64, 16, 4, 1]) {
-    for (let i = 0; i < 1024; i += s) {
-     for (let j = 0; j < 1024; j += s) {
-      ctx.fillStyle = 'rgba(' + (Math.random() < .5 ? '0,0,0,' : '255,255,255,') + Math.random() * grain / Math.sqrt(s) + ')'
-      ctx.fillRect(i, j, s, s)
+    const scale = grain / Math.sqrt(s)
+    if (s === 1) {
+     for (let p = 0; p < data.length; p += 4) {
+      const target = rng.next() < .5 ? 0 : 255
+      const a = rng.next() * scale
+      const inv = 1 - a
+      data[p] = data[p] * inv + target * a
+      data[p + 1] = data[p + 1] * inv + target * a
+      data[p + 2] = data[p + 2] * inv + target * a
+     }
+    } else {
+     for (let by = 0; by < dim; by += s) {
+      for (let bx = 0; bx < dim; bx += s) {
+       const target = rng.next() < .5 ? 0 : 255
+       const a = rng.next() * scale
+       const inv = 1 - a
+       const add = target * a
+       for (let y = by; y < by + s; y++) {
+        let p = (y * dim + bx) * 4
+        for (let x = 0; x < s; x++, p += 4) {
+         data[p] = data[p] * inv + add
+         data[p + 1] = data[p + 1] * inv + add
+         data[p + 2] = data[p + 2] * inv + add
+        }
+       }
+      }
      }
     }
    }
+   ctx.putImageData(image, 0, 0)
+
    if (color === '#656364') {
     // Faint cleaning arcs, rubber transfers and fine cuts in the lino.
     for (let i = 0; i < 180; i++) {
      ctx.strokeStyle = i % 3 ? 'rgba(26,23,19,.17)' : 'rgba(242,232,218,.18)'
-     ctx.lineWidth = .25 + Math.random() * 1.7
-     const x = 1024 * Math.random(), z = 1024 * Math.random(), a = Math.random() * 6.28
+     ctx.lineWidth = .25 + rng.next() * 1.7
+     const x = dim * rng.next(), z = dim * rng.next(), a = rng.next() * 6.28
      ctx.beginPath()
-     ctx.arc(x, z, 20 + Math.random() * 210, a, a + .03 + Math.random() * .24)
+     ctx.arc(x, z, 20 + rng.next() * 210, a, a + .03 + rng.next() * .24)
      ctx.stroke()
     }
    }
    if (tiles) {
-    for (let i = 0; i < 1024; i += 256) {
+    for (let i = 0; i < dim; i += 256) {
      ctx.fillStyle = '#777572'
-     ctx.fillRect(i, 0, 2, 1024)
-     ctx.fillRect(0, i, 1024, 2)
+     ctx.fillRect(i, 0, 2, dim)
+     ctx.fillRect(0, i, dim, 2)
      ctx.fillStyle = '#fff'
-     ctx.fillRect(i + 2, 0, 4, 1024)
-     ctx.fillRect(0, i + 2, 1024, 4)
+     ctx.fillRect(i + 2, 0, 4, dim)
+     ctx.fillRect(0, i + 2, dim, 4)
     }
    }
   }, { anisotropy: 8, repeat: true })

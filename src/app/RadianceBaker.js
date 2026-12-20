@@ -1,8 +1,9 @@
 import * as T from 'three'
 import { finish } from '../building/finish.js'
+import { computeRadianceVolume, floatToHalf } from './radianceCompute.js'
 
-// A low-resolution radiance volume. Voxelize solids, trace sunlight, then
-// gather diffuse bounces along a fixed set of spherical directions.
+// A low-resolution radiance volume. Voxelize solids on the main thread, then
+// trace sunlight and diffuse bounces in a Web Worker so first paint is instant.
 export class RadianceBaker {
  static shaderPatched = false
 
@@ -10,6 +11,7 @@ export class RadianceBaker {
   this.W = width
   this.H = height
   this.D = depth
+  this.worker = null
  }
 
  bake(scene, sun) {
@@ -37,57 +39,17 @@ export class RadianceBaker {
    }
   })
 
-  const dir = sun.position.clone().sub(sun.target.position).normalize()
-  const trace = (x, y, z, dx, dy, dz) => {
-   for (let k = 0; k < 95; k++) {
-    x += dx; y += dy; z += dz
-    if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= D) return -1
-    const j = (x | 0) + (y | 0) * W + (z | 0) * plane
-    if (solid[j]) return j
-   }
-   return -2
+  // Start with a soft daylight ambient volume so the scene renders immediately.
+  const initial = new Uint16Array(4 * N)
+  const ambR = floatToHalf(.42), ambG = floatToHalf(.44), ambB = floatToHalf(.48), one = floatToHalf(1)
+  for (let i = 0; i < initial.length; i += 4) {
+   initial[i] = ambR
+   initial[i + 1] = ambG
+   initial[i + 2] = ambB
+   initial[i + 3] = one
   }
 
-  let field = new Float32Array(4 * N)
-  for (let i = 0; i < N; i++) {
-   if (!solid[i]) continue
-   const x = i % W, y = (i / W | 0) % H, z = i / plane | 0
-   const sunny = trace(x + .5, y + .5, z + .5, dir.x, dir.y, dir.z) === -1
-   for (let c = 0; c < 3; c++) {
-    light[3 * i + c] *= solid[i] === 2 ? 2.4 : sunny ? [6, 4.7, 3.4][c] : .32
-   }
-  }
-
-  const rays = Array.from({ length: 48 }, (_, k) => {
-   const y = (k + .5) / 24 - 1
-   const r = Math.sqrt(1 - y * y) * .86
-   return [Math.sin(k * 2.4) * r, y * .86, Math.cos(k * 2.4) * r]
-  })
-
-  for (let i = 0; i < N; i++) {
-   if (solid[i]) continue
-   const x = i % W + .5, y = (i / W | 0) % H + .5, z = (i / plane | 0) + .5
-   for (const [dx, dy, dz] of rays) {
-    const j = trace(x, y, z, dx, dy, dz)
-    for (let c = 0; c < 3; c++) {
-     field[4 * i + c] += (j < 0 ? [3.5, 4.6, 6][c] : light[j * 3 + c]) / 48
-    }
-   }
-   field[i * 4 + 3] = 1
-  }
-
-  for (let step = 0; step < 3; step++) {
-   const next = field.slice()
-   for (let i = plane; i < N - plane; i++) {
-    for (let c = 0; c < 4; c++) {
-     const j = i * 4 + c, k = plane * 4
-     next[j] = (field[j] * 3 + field[j + 4] + field[j - 4] + field[j + 4 * W] + field[j - 4 * W] + field[j + k] + field[j - k]) / 9
-    }
-   }
-   field = next
-  }
-
-  const tex = new T.Data3DTexture(new Uint16Array(field.map(v => T.DataUtils.toHalfFloat(v))), W, H, D)
+  const tex = new T.Data3DTexture(initial, W, H, D)
   tex.type = T.HalfFloatType
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.needsUpdate = true
@@ -115,6 +77,40 @@ export class RadianceBaker {
    if (o.material?.isMeshStandardMaterial) o.material.onBeforeCompile = onBeforeCompile
   })
 
-  return onBeforeCompile
+  const dir = sun.position.clone().sub(sun.target.position).normalize()
+  const payload = { W, H, D, solid, light, sunDir: [dir.x, dir.y, dir.z] }
+
+  const ready = new Promise(resolve => {
+   if (typeof Worker !== 'undefined') {
+    const worker = new Worker(new URL('./radiance.worker.js', import.meta.url), { type: 'module' })
+    this.worker = worker
+    worker.onmessage = ({ data: half }) => {
+     tex.image.data = half
+     tex.needsUpdate = true
+     worker.terminate()
+     this.worker = null
+     resolve(tex)
+    }
+    worker.onerror = () => {
+     worker.terminate()
+     this.worker = null
+     resolve(tex)
+    }
+    worker.postMessage(payload, [solid.buffer, light.buffer])
+   } else {
+    tex.image.data = computeRadianceVolume(payload)
+    tex.needsUpdate = true
+    resolve(tex)
+   }
+  })
+
+  return { onBeforeCompile, ready, texture: tex }
+ }
+
+ dispose() {
+  if (this.worker) {
+   this.worker.terminate()
+   this.worker = null
+  }
  }
 }

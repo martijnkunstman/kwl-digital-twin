@@ -7,7 +7,6 @@ import { SectionBuilder } from '../core/SectionBuilder.js'
 import { BuildingFittings } from '../fittings/BuildingFittings.js'
 import { InteractionHUD } from '../ui/InteractionHUD.js'
 import { FloorPlanOverlay } from '../ui/FloorPlanOverlay.js'
-import { PedestrianCrowd } from '../people/PedestrianCrowd.js'
 import { ChestCameraRig } from './ChestCameraRig.js'
 import { PlayerController } from './PlayerController.js'
 import { MeshBatcher } from './MeshBatcher.js'
@@ -166,7 +165,8 @@ export class WalkthroughApp {
   this.renderer.shadowMap.needsUpdate = true
 
   this.scene.updateMatrixWorld(true)
-  const applyBakedLighting = this.baker.bake(this.scene, sun)
+  const { onBeforeCompile: applyBakedLighting, ready: giReady } = this.baker.bake(this.scene, sun)
+  this.giReady = giReady
 
   for (const g of [...this.scene.children]) {
    if (g.isGroup && g !== shaft.group && g !== escapeStair.group) this.batcher.batchGroup(g)
@@ -239,7 +239,8 @@ export class WalkthroughApp {
   this.hint.textContent = 'Personages laden…'
 
   const clearFn = (x, z, y, r, planning) => this.clear(x, z, y, r, planning)
-  this.peopleReady = PedestrianCrowd.load(this.renderer, this.upper, clearFn, this.fittings)
+  this.peopleReady = import('../people/PedestrianCrowd.js')
+   .then(({ PedestrianCrowd }) => PedestrianCrowd.load(this.renderer, this.upper, clearFn, this.fittings))
    .then(crowd => {
     this.crowd = crowd
     this.hint.textContent = instructions
@@ -299,6 +300,7 @@ export class WalkthroughApp {
 
  dispose() {
   if (this.rafId !== null) cancelAnimationFrame(this.rafId)
+  this.baker.dispose()
   this.player.dispose()
   this.hud.dispose()
   this.mapOverlay.dispose()

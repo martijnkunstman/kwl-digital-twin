@@ -58,25 +58,41 @@ export class MainStaircase extends Staircase {
    }
   }
 
+  const dim = 1024
   const c = document.createElement('canvas')
-  c.width = c.height = 1024
+  c.width = c.height = dim
   const ctx = c.getContext('2d')
-  ctx.fillStyle = '#726b61'
-  ctx.fillRect(0, 0, 1024, 1024)
-  const rng = new SeededRandom(45)
-  const palette = ['#a69b8a', '#453f3a', '#bcb7b0', '#d3c9b8', '#3a3835', '#68645c', '#8d887f']
-  for (let i = 0; i < 175000; i++) {
-   const x = rng.next() * 1024
-   const y = rng.next() * 1024
-   const r = .4 + rng.next() ** 3 * 3.1
-   ctx.fillStyle = palette[i % 7]
-   ctx.beginPath()
-   ctx.moveTo(x - r, y - r * .6)
-   ctx.lineTo(x + r * .6, y - r)
-   ctx.lineTo(x + r, y + r * .8)
-   ctx.lineTo(x - r * .5, y + r)
-   ctx.fill()
+  const img = ctx.createImageData(dim, dim)
+  const data = img.data
+  for (let p = 0; p < data.length; p += 4) {
+   data[p] = 0x72; data[p + 1] = 0x6b; data[p + 2] = 0x61; data[p + 3] = 255
   }
+  const rng = new SeededRandom(45)
+  const palette = [
+   [0xa6, 0x9b, 0x8a], [0x45, 0x3f, 0x3a], [0xbc, 0xb7, 0xb0], [0xd3, 0xc9, 0xb8],
+   [0x3a, 0x38, 0x35], [0x68, 0x64, 0x5c], [0x8d, 0x88, 0x7f]
+  ]
+  for (let i = 0; i < 175000; i++) {
+   const cx = (rng.next() * dim) | 0
+   const cy = (rng.next() * dim) | 0
+   const r = .4 + rng.next() ** 3 * 3.1
+   const half = Math.max(0, Math.round(r))
+   const [cr, cg, cb] = palette[i % 7]
+   const r2 = r * r
+   for (let dy = -half; dy <= half; dy++) {
+    const py = cy + dy
+    if (py < 0 || py >= dim) continue
+    const row = py * dim
+    for (let dx = -half; dx <= half; dx++) {
+     if (dx * dx + dy * dy > r2) continue
+     const px = cx + dx
+     if (px < 0 || px >= dim) continue
+     const p = (row + px) * 4
+     data[p] = cr; data[p + 1] = cg; data[p + 2] = cb
+    }
+   }
+  }
+  ctx.putImageData(img, 0, 0)
   const map = new T.CanvasTexture(c)
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = map.wrapT = T.RepeatWrapping

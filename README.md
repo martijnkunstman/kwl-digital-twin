@@ -18,7 +18,7 @@ Open [http://127.0.0.1:8080/](http://127.0.0.1:8080/) in a WebGL 2 browser. Clic
 ## Repository structure
 
 - `src/` — Application source organized by subsystem (`app/`, `building/`, `core/`, `fittings/`, `people/`, `props/`, `rooms/`, `styles/`, `ui/`), with entry point `src/main.js`.
-- `public/assets/` — Static runtime assets served verbatim by Vite (`images/`, `models/`, `basis/`).
+- `public/assets/` — Static runtime assets served verbatim by Vite (`images/`, `models/`).
 - `tests/` — Playwright verification and screenshot scripts.
 - `scripts/` — Deployment helpers (`publish.sh`).
 - `vite.config.js` — Vite build and local server configuration (`base: './'`, `127.0.0.1:8080`).

@@ -40,9 +40,7 @@ export class PedestrianCrowd {
  }
 
  static async load(renderer, upper, clear, fittings) {
-  const decoder = new KTX2Loader()
-   .setTranscoderPath('./assets/basis/')
-   .detectSupport(renderer)
+  const decoder = new KTX2Loader().detectSupport(renderer)
   const loader = new GLTFLoader()
    .setMeshoptDecoder(MeshoptDecoder)
    .setKTX2Loader(decoder)
